@@ -17,7 +17,7 @@ homelab에 배포하는 앱 저장소의 첫 내용이다. 새 앱은 `homelab a
 
 비밀은 파일(`.env` 등)로 만들지 않고 Infisical에서 환경변수로만 받는다. 개발용 값은 Infisical 프로젝트 `homelab-dev`에 있고 운영 값은 로컬에 오지 않는다.
 
-Bun은 `.bun-version`(Dockerfile 기반 이미지와 같은 버전)을 쓴다. `bun.lock`은 lockfile v2라 Bun 1.4.0 미만은 읽지 못하고 의존성을 다시 풀어 버린다. `bun --version`이 `.bun-version`과 같은지 먼저 본다(mise·setup-bun은 이 파일을 읽는다).
+Bun은 `.bun-version`(Dockerfile 기반 이미지와 같은 버전)을 쓴다. `bun.lock`은 lockfile v2라 Bun 1.4.0 미만은 읽지 못하고 의존성을 다시 풀어 버린다. `bun --version`이 `.bun-version`과 같은지 먼저 본다. 이 파일은 도구가 저절로 읽지 않는다. mise는 설정 `idiomatic_version_file_enable_tools`에 `bun`이 있어야 읽고(`mise settings add idiomatic_version_file_enable_tools bun`), GitHub Actions의 `oven-sh/setup-bun`은 입력 `bun-version-file: .bun-version`을 줘야 읽는다.
 
 ```bash
 infisical init                                           # 처음 한 번, 프로젝트 homelab-dev 선택(.infisical.json, 비밀 아님)
