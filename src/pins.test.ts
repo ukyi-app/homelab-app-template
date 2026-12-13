@@ -5,25 +5,33 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 const read = (name: string) => Bun.file(join(root, name)).text();
 
-// Docker가 Dockerfile을 읽는 규칙대로 FROM의 이미지 참조를 뽑는다.
-// 명령어는 대소문자를 가리지 않고, 줄 끝 \ 는 다음 줄로 이어지며, 빈 줄과 # 로 시작하는 줄은 건너뛴다(이어진 줄 사이에서도).
+// BuildKit 파서(moby/buildkit frontend/dockerfile/parser)의 기본 이음 문자(\) 규칙대로 FROM의 이미지 참조를 뽑는다.
+// - 명령의 첫 줄은 앞 공백을 지운다. 빈 줄과 # 줄(앞 공백 허용)은 건너뛴다.
+// - 줄 끝 \ (뒤에 공백·탭이 와도 되고, 앞 글자가 \ 이면 이음이 아니다)를 지우고 다음 줄을 공백 없이 그대로 붙인다.
+//   이어 붙는 줄은 앞 공백을 지우지 않는다. 그래서 이미지 이름 중간에서 이은 줄은 한 낱말이 된다.
+// - 이어지는 중간의 빈 줄과 # 줄은 건너뛰고 이음을 계속한다.
+// - 명령어는 대소문자를 가리지 않고, 이미지 앞의 -- 플래그는 건너뛴다. 따옴표 안에 공백이 든 플래그 값은 다루지 않는다.
 // escape 지시어로 이음 문자를 바꾸는 Dockerfile은 다루지 않는다.
+const continuation = /([^\\])\\[ \t]*$|^\\[ \t]*$/;
+const isSkipped = (line: string) => line.trim() === "" || line.trimStart().startsWith("#");
+
 function fromImages(dockerfile: string): string[] {
+  const lines = dockerfile.split("\n").map((l) => l.replace(/\r+$/, ""));
   const instructions: string[] = [];
-  let pending = "";
-  for (const raw of dockerfile.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    if (line.endsWith("\\")) {
-      pending += `${line.slice(0, -1)} `;
-      continue;
+  for (let i = 0; i < lines.length; i++) {
+    if (isSkipped(lines[i])) continue;
+    const first = lines[i].trimStart();
+    let ended = !continuation.test(first);
+    let joined = first.replace(continuation, "$1");
+    while (!ended && ++i < lines.length) {
+      if (isSkipped(lines[i])) continue;
+      ended = !continuation.test(lines[i]);
+      joined += lines[i].replace(continuation, "$1");
     }
-    instructions.push(pending + line);
-    pending = "";
+    instructions.push(joined);
   }
-  if (pending) instructions.push(pending);
   return instructions.flatMap((ins) => {
-    const [cmd, ...args] = ins.split(/\s+/).filter(Boolean);
+    const [cmd, ...args] = ins.trim().split(/[\t\v\f\r ]+/);
     if (cmd?.toUpperCase() !== "FROM") return [];
     const image = args.find((a) => !a.startsWith("--"));
     return image ? [image] : [];
